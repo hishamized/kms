@@ -8,6 +8,8 @@ const ACTUAL_PRICE = 10;
 
 // State
 let hisabData = [];
+let editMode = false;
+let editEntryId = null;
 
 // DOM Elements
 const authContainer = document.getElementById('auth-container');
@@ -169,20 +171,46 @@ function renderTable() {
         const dateObj = new Date(entry.date);
         const dateStr = dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' });
         
-        tr.innerHTML = `
-            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">${dateStr}</td>
-            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                ${entry.rotis} <span class="text-xs text-gray-400">(@ ${DISCOUNT_PRICE})</span>
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 font-mono">₹${entry.dailyExpense}</td>
-            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 font-mono">₹${entry.additional}</td>
-            <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-primary-600 dark:text-primary-400 font-mono">₹${entry.totalExpense}</td>
-            <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                <button onclick="deleteEntry(${entry.id})" class="text-red-400 hover:text-red-600 transition-colors opacity-0 group-hover:opacity-100">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                </button>
-            </td>
-        `;
+tr.innerHTML = `
+    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+        ${dateStr}
+    </td>
+
+    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+        ${entry.rotis}
+        <span class="text-xs text-gray-400">(@ ${DISCOUNT_PRICE})</span>
+    </td>
+
+    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 font-mono">
+        ₹${entry.dailyExpense}
+    </td>
+
+    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 font-mono">
+        ₹${entry.additional}
+    </td>
+
+    <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-primary-600 dark:text-primary-400 font-mono">
+        ₹${entry.totalExpense}
+    </td>
+<td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+    ${entry.collectedBy || '-'}
+</td>
+
+    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium flex justify-end gap-3">
+        <!-- Edit -->
+        <button onclick="editEntry(${entry.id})"
+            class="text-blue-400 hover:text-blue-600 transition-colors opacity-0 group-hover:opacity-100">
+            ✏️
+        </button>
+
+        <!-- Delete -->
+        <button onclick="deleteEntry(${entry.id})"
+            class="text-red-400 hover:text-red-600 transition-colors opacity-0 group-hover:opacity-100">
+            🗑️
+        </button>
+    </td>
+`;
+
         tableBody.appendChild(tr);
     });
 }
@@ -191,44 +219,69 @@ function renderTable() {
 
 function handleFormSubmit(e) {
     e.preventDefault();
-    
+
     const rotis = parseInt(document.getElementById('entry-rotis').value) || 0;
     const additional = parseInt(document.getElementById('entry-additional').value) || 0;
     const date = document.getElementById('entry-date').value;
     const collected = document.getElementById('entry-collected').value;
-    
-    // Calculations
+
     const rotiCost = rotis * DISCOUNT_PRICE;
     const total = rotiCost + additional;
-    
-    const newEntry = {
-        id: Date.now(), // Simple ID
-        date: date,
-        rotis: rotis,
-        collectedBy: collected,
-        batchId: 1,
-        actualPrice: ACTUAL_PRICE,
-        discountPrice: DISCOUNT_PRICE,
-        dailyExpense: rotiCost,
-        additional: additional,
-        totalExpense: total
-    };
-    
-    hisabData.push(newEntry);
+
+    if (editMode) {
+        const index = hisabData.findIndex(e => e.id === editEntryId);
+        if (index !== -1) {
+            hisabData[index] = {
+                ...hisabData[index],
+                date,
+                rotis,
+                collectedBy: collected,
+                dailyExpense: rotiCost,
+                additional,
+                totalExpense: total
+            };
+        }
+    } else {
+        hisabData.push({
+            id: Date.now(),
+            date,
+            rotis,
+            collectedBy: collected,
+            batchId: 1,
+            actualPrice: ACTUAL_PRICE,
+            discountPrice: DISCOUNT_PRICE,
+            dailyExpense: rotiCost,
+            additional,
+            totalExpense: total
+        });
+    }
+
     saveData();
     closeModal();
-    
-    // Reset form
-    e.target.reset();
-    document.getElementById('entry-date').valueAsDate = new Date(); // Reset date to today
-    calculatePreview();
+    resetForm();
 }
+
 
 function deleteEntry(id) {
     if(confirm('Are you sure you want to delete this entry?')) {
         hisabData = hisabData.filter(item => item.id !== id);
         saveData();
     }
+}
+function editEntry(id) {
+    const entry = hisabData.find(e => e.id === id);
+    if (!entry) return;
+
+    editMode = true;
+    editEntryId = id;
+
+    document.getElementById('entry-date').value = entry.date;
+    document.getElementById('entry-rotis').value = entry.rotis;
+    document.getElementById('entry-additional').value = entry.additional;
+    document.getElementById('entry-collected').value = entry.collectedBy;
+
+    calculatePreview();
+    openModal();
 }
 
 // --- Logic Helpers ---
@@ -275,8 +328,10 @@ function openModal() {
 function closeModal() {
     const modal = document.getElementById('entry-modal');
     modal.classList.add('opacity-0');
+
     setTimeout(() => {
         modal.classList.add('hidden');
+        resetForm();
     }, 300);
 }
 
@@ -414,5 +469,13 @@ function exportPDF() {
     });
 
     doc.save(`kandru_hisab_${new Date().toISOString().slice(0,10)}.pdf`);
+}
+function resetForm() {
+    editMode = false;
+    editEntryId = null;
+
+    document.getElementById('entry-form').reset();
+    document.getElementById('entry-date').valueAsDate = new Date();
+    calculatePreview();
 }
 
